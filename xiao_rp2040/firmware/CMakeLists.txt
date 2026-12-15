@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.13)
+set(PICO_BOARD seeed_xiao_rp2040)
+include(pico_sdk_import.cmake)
+project(xmas_vga C CXX ASM)
+set(CMAKE_C_STANDARD 11)
+pico_sdk_init()
+
+add_executable(xmas_vga main.c scene.c engine.c audio.c)
+pico_generate_pio_header(xmas_vga ${CMAKE_CURRENT_LIST_DIR}/vga.pio)
+target_link_libraries(xmas_vga pico_stdlib hardware_pio hardware_dma hardware_irq hardware_vreg hardware_pwm pico_multicore m)
+target_compile_options(xmas_vga PRIVATE -O2)
+pico_set_binary_type(xmas_vga copy_to_ram)   # run from RAM: no flash-speed issues at 252 MHz
+pico_enable_stdio_usb(xmas_vga 0)
+pico_enable_stdio_uart(xmas_vga 0)
+pico_add_extra_outputs(xmas_vga)

@@ -1,0 +1,20 @@
+; One state machine streams the whole picture, 1 byte per sample.
+; Each sample lasts 2 pixel clocks (320 px wide image shown on 640 px timing).
+; Byte -> GP0..GP7:  R1 R0 G1 G0 B1 (GP5 unused) B0 HSYNC
+.program vga_out
+.wrap_target
+    out pins, 8 [1]          ; 1 cycle + 1 delay = 2 PIO cycles per sample
+.wrap
+
+% c-sdk {
+static inline void vga_out_program_init(PIO pio, uint sm, uint offset, uint base_pin, float clkdiv) {
+    for (uint i = 0; i < 8; i++) pio_gpio_init(pio, base_pin + i);
+    pio_sm_set_consecutive_pindirs(pio, sm, base_pin, 8, true);
+    pio_sm_config c = vga_out_program_get_default_config(offset);
+    sm_config_set_out_pins(&c, base_pin, 8);
+    sm_config_set_out_shift(&c, true, true, 32);      // shift right, autopull @32 bits = 4 samples
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    sm_config_set_clkdiv(&c, clkdiv);
+    pio_sm_init(pio, sm, offset, &c);
+}
+%}

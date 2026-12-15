@@ -16,6 +16,11 @@ https://github.com/user-attachments/assets/5ccb7ce0-362f-4c48-bbb0-46bcfe8f8fcc
 
 Link to 3D view: https://gds-viewer.tinytapeout.com/?model=https://alexandercoabad.github.io/ChristmasTREE/tinytapeout.oas&pdk=gf180mcuD
 
+## Run it on a XIAO RP2040
+
+The same scene, plus Christmas music, also runs on a Seeed XIAO RP2040 with a TinyVGA Pmod and an Audio Pmod.
+Firmware, wiring, a ready-to-flash UF2 and a Verilog-vs-C verification are in [xiao_rp2040/](xiao_rp2040/).
+
 ## What is Tiny Tapeout?
 
 Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
