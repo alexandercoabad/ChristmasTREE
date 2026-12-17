@@ -6,6 +6,14 @@ carols through a Tiny Tapeout Audio Pmod. It does not touch `src/`, `info.yaml` 
 
 ![preview](docs/preview.png)
 
+*The real setup: XIAO RP2040 + Tiny VGA Pmod + Audio Pmod, running on a Dell VGA monitor.*
+
+![setup](docs/setup_photo.jpg)
+
+> **AI assistance disclosure:** This project is AI-assisted. The XIAO RP2040 port in [`xiao_rp2040/`](xiao_rp2040/) (firmware, VGA and audio drivers, verification scripts, documentation and the contest write-up) was developed with **Claude Sonnet 5.5 (Free Account)**, an AI model by Anthropic, and was directed, wired up and tested on real hardware by Alexander Co Abad. The Tiny Tapeout Verilog design in `src/` is by Alexander Co Abad.
+
+Contest write-up: [docs/Maligayang_Pasko_XIAO_submission.docx](docs/Maligayang_Pasko_XIAO_submission.docx)
+
 ## Quick start
 1. Hold the **B (BOOT)** button on the XIAO, plug in USB-C, release. A drive named `RPI-RP2` appears.
 2. Drag [`xmas_vga.uf2`](xmas_vga.uf2) onto it. The board restarts by itself.
@@ -90,6 +98,9 @@ cmake --build build -j
 The result is `build/xmas_vga.uf2` (board: `seeed_xiao_rp2040`, runs from RAM).
 
 ## Credits
-Scene design (Verilog): Alexander Co Abad. XIAO RP2040 port, VGA driver and music synth: written with the help of
-Claude (Anthropic) and verified against the Verilog as described above. Built with the Raspberry Pi Pico SDK.
-The PIO/DMA video and PWM audio output were compiled but not hardware-tested when this was written.
+* Tiny Tapeout scene design (Verilog, `../src`): **Alexander Co Abad**.
+* XIAO RP2040 port, VGA driver and music synthesiser: developed with **Claude Sonnet 5.5 (Free Account)** (Anthropic),
+  directed and hardware-tested by Alexander Co Abad. The picture was verified against the Verilog as described above,
+  and the finished build (picture and sound) was tested on a real XIAO RP2040 with the Tiny VGA Pmod and Audio Pmod.
+* Music: "Jingle Bells" and "We Wish You a Merry Christmas" (public domain), arranged for the firmware.
+* Built with the Raspberry Pi Pico SDK. Pmods by Tiny Tapeout (https://github.com/mole99/tiny-vga, https://github.com/MichaelBell/tt-audio-pmod).

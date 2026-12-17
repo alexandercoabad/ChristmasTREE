@@ -20,6 +20,9 @@ Link to 3D view: https://gds-viewer.tinytapeout.com/?model=https://alexandercoab
 
 The same scene, plus Christmas music, also runs on a Seeed XIAO RP2040 with a TinyVGA Pmod and an Audio Pmod.
 Firmware, wiring, a ready-to-flash UF2 and a Verilog-vs-C verification are in [xiao_rp2040/](xiao_rp2040/).
+The contest write-up is in [xiao_rp2040/docs/Maligayang_Pasko_XIAO_submission.docx](xiao_rp2040/docs/Maligayang_Pasko_XIAO_submission.docx).
+
+> **AI assistance disclosure:** This project is AI-assisted. The XIAO RP2040 port in [`xiao_rp2040/`](xiao_rp2040/) (firmware, VGA and audio drivers, verification scripts, documentation and the contest write-up) was developed with **Claude Sonnet 5.5 (Free Account)**, an AI model by Anthropic, and was directed, wired up and tested on real hardware by Alexander Co Abad. The Tiny Tapeout Verilog design in `src/` is by Alexander Co Abad.
 
 
 
