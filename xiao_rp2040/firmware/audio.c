@@ -79,3 +79,10 @@ uint16_t audio_next_duty(void) {
     const int32_t amp = (AUDIO_PWM_TOP / 2) * AUDIO_VOLUME_PCT / 100;
     return (uint16_t)(AUDIO_PWM_TOP / 2 + ((v * amp) >> 14));
 }
+
+// Sequencer access for square-wave mode: next note's frequency (Hz x 4, 0 = rest) and length in eighths.
+void audio_next_note(uint32_t *freq_x4, uint32_t *eighths) {
+    const note_t *n = &songs[song].n[idx];
+    *freq_x4 = n->f4; *eighths = n->eighths;
+    if (++idx >= songs[song].len) { idx = 0; song = (song + 1) % NSONGS; }
+}

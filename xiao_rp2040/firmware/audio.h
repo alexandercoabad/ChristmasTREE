@@ -9,3 +9,5 @@
 
 void     audio_init(void);
 uint16_t audio_next_duty(void);      // call exactly AUDIO_FS times per second
+void     audio_next_note(uint32_t *freq_x4, uint32_t *eighths);   // square-wave mode
+#define  AUDIO_EIGHTH_US 189000u                                   // length of one eighth note
