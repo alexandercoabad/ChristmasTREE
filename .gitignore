@@ -11,7 +11,10 @@ test/sim_build
 test/__pycache__/
 test/results.xml
 test/gate_level_netlist.v
-xiao_rp2040/firmware/build/
+xiao_rp2040/firmware/build*/
 xiao_rp2040/verify/sim
 xiao_rp2040/verify/compare_host
 xiao_rp2040/verify/ref_*.bin
+xiao_rp2040/verify/test_options
+xiao_rp2040/verify/gamepad_pio_test/__pycache__/
+xiao_rp2040/verify/test_audio
