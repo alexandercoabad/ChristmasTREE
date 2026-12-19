@@ -29,6 +29,12 @@ It can also be played with an optional Tiny Tapeout Gamepad Pmod and an SNES-sty
 
 https://github.com/user-attachments/assets/b15622c5-ce15-4f9c-928a-5bfb6707b9e6
 
+Demo with gamepad
+
+
+https://github.com/user-attachments/assets/7dcb4e61-e3f6-4577-b8ce-09bcfed80292
+
+
 
 
 ## What is Tiny Tapeout?
