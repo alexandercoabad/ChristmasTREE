@@ -1,7 +1,7 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
 
 # Christmas tree - Maligayang Pasko!
-
+VGA Playground link: https://vga-playground.com/?repo=https://github.com/alexandercoabad/ChristmasTREE
 
 
 https://github.com/user-attachments/assets/5ccb7ce0-362f-4c48-bbb0-46bcfe8f8fcc
