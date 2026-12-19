@@ -6,7 +6,9 @@ carols through a Tiny Tapeout Audio Pmod. It does not touch `src/`, `info.yaml` 
 
 ![preview](docs/preview.png)
 
-*The real setup: XIAO RP2040 + Tiny VGA Pmod + Audio Pmod, running on a Dell VGA monitor.*
+*The real setup: XIAO RP2040 + Tiny VGA Pmod + Audio Pmod + Gamepad Pmod with an SNES-style controller, on a Dell VGA monitor.*
+
+**Demo video (with the controller):** [docs/demo_with_gamepad.mp4](docs/demo_with_gamepad.mp4)
 
 ![setup](docs/setup_photo.jpg)
 
@@ -46,6 +48,41 @@ Audio ([Audio Pmod](https://github.com/MichaelBell/tt-audio-pmod), mono PWM inpu
 Pin numbers are defined in `firmware/main.c` (`PIN_PIXEL_BASE`, `PIN_VSYNC`, `PIN_AUDIO`) and the pixel byte
 layout in `firmware/engine.h`. GP5 is not exposed on the XIAO and is left unused.
 
+## Optional: Tiny Tapeout Gamepad Pmod (SNES-style controller)
+The tree can be controlled with the [Gamepad Pmod](https://github.com/psychogenic/gamepad-pmod) (by Pat Deegan,
+Psychogenic Technologies). It is a **separate firmware**, so the normal `xmas_vga.uf2` stays as it is:
+[`gamepad/xmas_vga_gamepad.uf2`](gamepad/xmas_vga_gamepad.uf2).
+
+Wiring (the Pmod's output header, standard Tiny Tapeout firmware: latch = IO5, clock = IO6, data = IO7):
+
+| XIAO pin | GPIO | Gamepad Pmod pin |
+|---|---|---|
+| D3  | GP29 | pin 8 (IO6, **CLOCK**) |
+| D2  | GP28 | pin 9 (IO7, **DATA**) |
+| 3V3 | -    | pin 6 or 12 (VCC) |
+| GND | -    | pin 5 or 11 (GND) |
+
+Pin 7 (LATCH) is not needed: the firmware finds the end of each report from the pause after the last clock pulse.
+The Pmod and the controller run on 3.3 V (see its schematic), so the XIAO's 3V3 pin can power it.
+Plug the controller into either SNES port.
+
+| Button | Action |
+|---|---|
+| Start | pause / resume the animation |
+| A | snow on / off |
+| B | black sky / night sky |
+| Up / Down | animation faster / slower (1/4x, 1/2x, 1x, 2x, 4x) |
+| Left / Right | previous / next song |
+| X | mute / unmute |
+| Y | restart the current song |
+| Select | next song |
+| L / R | volume down / up (6 steps, lowest = mute) |
+
+**First test:** flash [`gamepad/xmas_vga_gamepad_test.uf2`](gamepad/xmas_vga_gamepad_test.uf2). It shows 12 boxes that light
+up white while the button is pressed, a box that is green when a controller is found (red = none), and a bar that grows
+with every report from the Pmod. Bar not moving: check CLOCK/DATA wires and 3V3/GND (a report is sent when a button changes
+and at least once a second). Boxes in the wrong places: tell the author. Build options: `-DGAMEPAD=ON` and `-DGAMEPAD_TEST=ON`.
+
 ## No picture? Troubleshooting
 1. **Watch the XIAO's small LED** after flashing: it lights up while the picture is prepared (a second or so), then
    blinks once a second. Blinking means the video output is running, so check wiring/monitor. Solid on or never
@@ -69,21 +106,24 @@ the jumper (jack vs piezo), the volume trim pot, and 3V3/GND.
   scan line at a time from a pointer table, so the CPU is free.
 * **Picture** - `firmware/scene.c` is a bit-exact C model of `src/project.v`. `firmware/engine.c` draws it
   once, then each frame only updates the falling snow, and every 16 frames the twinkling lights, baubles and star.
-* **Audio** - core 1 plays "Jingle Bells" and "We Wish You a Merry Christmas" (public domain) in a loop as plain
-  square waves on D1, like a Tiny Tapeout design would (the PWM hardware makes each note, so the CPU does almost nothing).
-  This is what the Audio Pmod needs. `diagnostics/xmas_vga_pwm_audio.uf2` is the smoother 250 kHz PWM synth version
-  (build option `-DAUDIO_PWM_WAVE=ON`) - quieter through the Pmod. Edit the note tables in `audio.c` to change the tune.
-  `audio/xmas_tune_preview.wav` is a computer-rendered preview of the PWM version.
-  Plays "Jingle Bells" and "We Wish You a Merry Christmas" (public domain) in a loop. Edit the note tables
-  to change the tune; `AUDIO_VOLUME_PCT` sets the level. `audio/xmas_tune_preview.wav` is a computer-rendered preview.
+* **Audio** - core 1 plays three public-domain carols in a loop as plain square waves on D1, like a Tiny Tapeout
+  design would: "Jingle Bells", "We Wish You a Merry Christmas" and "Deck the Halls". The PWM hardware makes each note,
+  so the CPU does almost nothing. This is what the Audio Pmod needs. `diagnostics/xmas_vga_pwm_audio.uf2` is the smoother
+  250 kHz PWM synth version (build option `-DAUDIO_PWM_WAVE=ON`), quieter through the Pmod. Edit the note tables in
+  `firmware/audio.c` to change or add tunes. `audio/xmas_tune_preview.wav` is a computer-rendered preview of the three tunes
+  as the firmware plays them (rebuild it with `audio/render_square_wav.c`).
+* **Gamepad (optional)** - a second PIO block (`firmware/gamepad.pio`) reads the Gamepad Pmod's CLOCK and DATA pins;
+  the end of each report is found from the pause after the last clock pulse, so only two GPIOs are needed.
 
 ## Check it against the Verilog
 ```
 cd xiao_rp2040/verify
-./run_verify.sh        # needs iverilog + gcc, about a minute
+bash run_verify.sh     # needs iverilog + gcc + python3, about a minute
 ```
 It simulates `../../src` at 12 animation-frame values and compares: the C model at full 640x480 and the
-frame-buffer engine at its 320x240 sample points. Both report 0 mismatches. If you change `src/project.v`,
+frame-buffer engine at its 320x240 sample points. Both report 0 mismatches. It also checks the song sequencer
+(order, next/previous/restart, mute), the gamepad
+controls (snow/sky switches, button decoder) and runs the gamepad receiver's assembled PIO code against a simulated Pmod waveform. If you change `src/project.v`,
 re-run `python3 tools/gen_tables.py` (rebuilds the font/star/bauble tables) and port the logic change into
 `firmware/scene.c`.
 
@@ -95,12 +135,13 @@ cd xiao_rp2040/firmware
 cmake -B build -DPICO_SDK_PATH=/path/to/pico-sdk
 cmake --build build -j
 ```
-The result is `build/xmas_vga.uf2` (board: `seeed_xiao_rp2040`, runs from RAM).
+The result is `build/xmas_vga.uf2` (board: `seeed_xiao_rp2040`, runs from RAM). Add `-DGAMEPAD=ON` for the gamepad version.
 
 ## Credits
 * Tiny Tapeout scene design (Verilog, `../src`): **Alexander Co Abad**.
 * XIAO RP2040 port, VGA driver and music synthesiser: developed with **Claude Sonnet 5.5 (Free Account)** (Anthropic),
   directed and hardware-tested by Alexander Co Abad. The picture was verified against the Verilog as described above,
   and the finished build (picture and sound) was tested on a real XIAO RP2040 with the Tiny VGA Pmod and Audio Pmod.
-* Music: "Jingle Bells" and "We Wish You a Merry Christmas" (public domain), arranged for the firmware.
-* Built with the Raspberry Pi Pico SDK. Pmods by Tiny Tapeout (https://github.com/mole99/tiny-vga, https://github.com/MichaelBell/tt-audio-pmod).
+* Music: "Jingle Bells", "We Wish You a Merry Christmas" and "Deck the Halls" (public domain), arranged for the firmware.
+* Built with the Raspberry Pi Pico SDK. Pmods by Tiny Tapeout (https://github.com/mole99/tiny-vga, https://github.com/MichaelBell/tt-audio-pmod);
+  the Gamepad Pmod is by Pat Deegan, Psychogenic Technologies (https://github.com/psychogenic/gamepad-pmod).

@@ -1,6 +1,7 @@
 // Half-resolution (320x240) frame-buffer engine for the Xmas tree scene.
 #pragma once
 #include <stdint.h>
+#include <stdbool.h>
 
 #define FB_W        320
 #define FB_H        240
@@ -23,3 +24,13 @@ static inline uint8_t rgb6_from_px(uint8_t p) {
 int  engine_init(uint8_t *fb);
 // Brings the picture to animation frame number `frame` (any value; uses frame & 511).
 void engine_update(uint8_t *fb, unsigned frame);
+
+// Optional run-time controls (used by the gamepad build)
+void engine_set_snow(bool on);                    // falling snow on/off (applied at the next engine_update)
+bool engine_get_snow(void);
+void engine_set_black_sky(uint8_t *fb, bool on);  // plain black sky instead of the night-sky colours
+
+// Animation clock with adjustable speed (gamepad Up/Down). Steps 0..4 = 1/4x, 1/2x, 1x, 2x, 4x.
+typedef struct { uint32_t acc; int step; } anim_clock_t;
+#define ANIM_STEP_NORMAL 2
+uint32_t anim_clock_advance(anim_clock_t *c, uint32_t dt_frames);   // returns the animation frame number

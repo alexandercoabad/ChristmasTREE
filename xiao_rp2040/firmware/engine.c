@@ -11,10 +11,17 @@ static int     ndyn;
 static uint8_t skymask[FB_W * FB_H / 8];
 static uint8_t flake_row[FB_W];
 static int     cur_phase;
+static bool    snow_on = true;
+static bool    black_sky = false;
 
 // Sampling rule: one scene sample per half-res pixel. x gets a +0/+1 offset
 // so the 1-pixel sky dither survives the halving; y is the even row.
 static inline int sx_of(int i, int j) { return 2 * i + ((i ^ j) & 1); }
+
+// Colour of a plain sky pixel (also what is under a snow flake)
+static inline uint8_t sky_px(int i, int j) {
+    return black_sky ? px_from_rgb6(0) : px_from_rgb6(sky_colour(sx_of(i, j), 2 * j));
+}
 
 int engine_init(uint8_t *fb) {
     ndyn = 0; cur_phase = 0;
@@ -64,7 +71,7 @@ void engine_update(uint8_t *fb, unsigned fnum) {
     for (int i = 0; i < FB_W; i++) {
         if (flake_row[i] != 0xFF) {
             int j = flake_row[i];
-            fb[j * FB_STRIDE + i] = px_from_rgb6(sky_colour(sx_of(i, j), 2 * j));
+            fb[j * FB_STRIDE + i] = sky_px(i, j);
             flake_row[i] = 0xFF;
         }
         int sx = i;                                   // == x >> 1
@@ -72,9 +79,33 @@ void engine_update(uint8_t *fb, unsigned fnum) {
         for (int b = 0; b < 8; b++) rev |= ((sx >> b) & 1) << (7 - b);
         int phase = rev ^ (((sx >> 8) & 1) << 7) ^ (((sx >> 2) & 7) << 4);
         int j = (phase + ((frame + 1) >> 1)) & 0xFF;
-        if (j < 190 && is_sky(i, j)) {
+        if (snow_on && j < 190 && is_sky(i, j)) {
             fb[j * FB_STRIDE + i] = px_from_rgb6(0x3F);
             flake_row[i] = j;
         }
     }
+}
+
+void engine_set_snow(bool on) { snow_on = on; }
+bool engine_get_snow(void)    { return snow_on; }
+
+void engine_set_black_sky(uint8_t *fb, bool on) {
+    // take the flakes off first (they sit on the old sky colour) ...
+    for (int i = 0; i < FB_W; i++)
+        if (flake_row[i] != 0xFF) {
+            int j = flake_row[i];
+            fb[j * FB_STRIDE + i] = sky_px(i, j);
+            flake_row[i] = 0xFF;
+        }
+    black_sky = on;
+    // ... then repaint every sky pixel; the next engine_update puts the snow back
+    for (int j = 0; j < FB_H; j++)
+        for (int i = 0; i < FB_W; i++)
+            if (is_sky(i, j)) fb[j * FB_STRIDE + i] = sky_px(i, j);
+}
+
+uint32_t anim_clock_advance(anim_clock_t *c, uint32_t dt_frames) {
+    static const uint16_t q8[5] = {64, 128, 256, 512, 1024};     // speed x 256
+    c->acc += dt_frames * q8[c->step];
+    return c->acc >> 8;
 }

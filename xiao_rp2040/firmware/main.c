@@ -16,6 +16,9 @@
 #include "vga.pio.h"
 #include "engine.h"
 #include "audio.h"
+#ifdef GAMEPAD
+#include "gamepad.h"
+#endif
 #include "pico/multicore.h"
 #include "hardware/pwm.h"
 
@@ -96,7 +99,25 @@ static void __not_in_flash_func(audio_core1)(void) {
 
 #else
 // Core 1: music as plain square waves (like Tiny Tapeout designs). The PWM hardware makes the
-// note frequency by itself: 50 % duty, full 3.3 V swing; the CPU only changes notes.
+// note frequency by itself: 50 % duty = full 3.3 V swing; the CPU only changes notes.
+// A shorter duty cycle is quieter (used for the gamepad volume control).
+static uint32_t cur_wrap = 65535;
+static int      cur_duty = -1;
+
+// Waits until time t. Returns true if the song was skipped meanwhile. Keeps the volume up to date.
+static int g_skip_dir;
+static bool __not_in_flash_func(audio_wait)(uint64_t t, uint slice, uint chan, bool sounding) {
+    while (time_us_64() < t) {
+        int d = audio_take_skip();
+        if (d) { g_skip_dir = d; return true; }
+        if (sounding && audio_duty_pct() != cur_duty) {
+            cur_duty = audio_duty_pct();
+            pwm_set_chan_level(slice, chan, cur_wrap * cur_duty / 100);
+        }
+    }
+    return false;
+}
+
 static void __not_in_flash_func(audio_core1)(void) {
     gpio_set_function(PIN_AUDIO, GPIO_FUNC_PWM);
     uint slice = pwm_gpio_to_slice_num(PIN_AUDIO);
@@ -111,19 +132,23 @@ static void __not_in_flash_func(audio_core1)(void) {
         uint32_t f4, eighths;
         audio_next_note(&f4, &eighths);
         uint32_t dur = eighths * AUDIO_EIGHTH_US;
+        bool skipped;
         if (f4) {
-            uint32_t wrap = 15750000u / f4 - 1;      // = 3.9375 MHz / (f4 / 4)
-            pwm_set_wrap(slice, wrap);
-            pwm_set_chan_level(slice, chan, wrap / 2);
+            cur_wrap = 15750000u / f4 - 1;           // = 3.9375 MHz / (f4 / 4)
+            pwm_set_wrap(slice, cur_wrap);
+            cur_duty = audio_duty_pct();
+            pwm_set_chan_level(slice, chan, cur_wrap * cur_duty / 100);
             t += dur - dur / 8;                      // sound for 7/8 of the note ...
-            busy_wait_until(from_us_since_boot(t));
+            skipped = audio_wait(t, slice, chan, true);
             pwm_set_chan_level(slice, chan, 0);      // ... then a short gap
             t += dur / 8;
         } else {
             pwm_set_chan_level(slice, chan, 0);
             t += dur;
+            skipped = false;
         }
-        busy_wait_until(from_us_since_boot(t));
+        if (!skipped) skipped = audio_wait(t, slice, chan, false);
+        if (skipped) { audio_start_song_offset(g_skip_dir); t = time_us_64(); }
     }
 }
 #endif
@@ -141,6 +166,26 @@ static void fill_bars(void) {
 }
 #endif
 
+#ifdef GAMEPAD_TEST
+// Diagnostic screen for the Gamepad Pmod: 12 boxes light up white while the button is pressed.
+static void draw_box(int x, int y, int w, int h, uint8_t rgb6) {
+    uint8_t px = px_from_rgb6(rgb6);
+    for (int j = y; j < y + h; j++)
+        for (int i = x; i < x + w; i++) fb[j * FB_STRIDE + i] = px;
+}
+static void draw_gamepad_test(const gamepad_t *g) {
+    static const uint16_t order[12] = {GP_UP, GP_DOWN, GP_LEFT, GP_RIGHT, GP_SELECT, GP_START,
+                                       GP_A, GP_B, GP_X, GP_Y, GP_L, GP_R};
+    for (int k = 0; k < 12; k++) {
+        int x = 10 + (k % 6) * 52, y = 40 + (k / 6) * 60;
+        draw_box(x, y, 40, 40, (g->buttons & order[k]) ? 0x3F : 0x15);
+    }
+    draw_box(10, 170, 40, 20, g->present ? 0x0C : 0x30);              // green = controller found, red = none
+    draw_box(60, 170, 250, 20, 0x00);
+    draw_box(60, 170, (int)(g->reports % 250) + 1, 20, 0x0F);         // bar grows with every report
+}
+#endif
+
 int main(void) {
     // 252 MHz needs a little more core voltage
     vreg_set_voltage(VREG_VOLTAGE_1_15);
@@ -154,8 +199,10 @@ int main(void) {
     memset(blank_line, 0x80, FB_W);
     make_tail(blank_line);
     for (int j = 0; j < FB_H; j++) make_tail(fb + j * FB_STRIDE);
-#ifdef TEST_BARS
+#if defined(TEST_BARS)
     fill_bars();
+#elif defined(GAMEPAD_TEST)
+    for (int j = 0; j < FB_H; j++) for (int i = 0; i < FB_W; i++) fb[j * FB_STRIDE + i] = px_from_rgb6(0);
 #else
     engine_init(fb);
     engine_update(fb, 0);
@@ -203,13 +250,50 @@ int main(void) {
     audio_init();
     multicore_launch_core1(audio_core1);
 
+#ifdef GAMEPAD
+    gamepad_init();
+#endif
     // Animation: one engine step per video frame (60 fps), done during vertical blanking
     uint32_t last = frames;
+#ifdef GAMEPAD
+    gamepad_t gp = {0, false, 0};
+    uint16_t prev_buttons = 0;
+    bool paused = false, snow = true, black = false;
+    anim_clock_t clk = {0, ANIM_STEP_NORMAL};
+    uint32_t anim = 0;
+#endif
     for (;;) {
         while (frames == last) tight_loop_contents();
+        uint32_t dt = frames - last;
         last = frames;
         if ((last % 30) == 0) gpio_xor_mask(1u << PIN_LED);      // blink = video frames are running
-#ifndef TEST_BARS
+#if defined(GAMEPAD_TEST)
+        gamepad_poll(&gp);
+        draw_gamepad_test(&gp);
+#elif defined(GAMEPAD)
+        // Controls:  Start = pause/resume   A = snow on/off   B = black/night sky
+        //            Up / Down = animation faster / slower   Left / Right = previous / next song
+        //            Select = next song     L / R = volume down / up
+        //            X = mute / unmute      Y = restart the song
+        gamepad_poll(&gp);
+        uint16_t pressed = gp.buttons & (uint16_t)~prev_buttons;     // new presses only
+        prev_buttons = gp.buttons;
+        if (pressed & GP_START)  paused = !paused;
+        if (pressed & GP_A)      { snow = !snow;   engine_set_snow(snow); }
+        if (pressed & GP_B)      { black = !black; engine_set_black_sky(fb, black); }
+        if (pressed & GP_SELECT) audio_request_next_song();
+        if (pressed & GP_LEFT)   audio_request_prev_song();
+        if (pressed & GP_RIGHT)  audio_request_next_song();
+        if ((pressed & GP_UP)   && clk.step < 4) clk.step++;
+        if ((pressed & GP_DOWN) && clk.step > 0) clk.step--;
+        if (pressed & GP_X)      audio_toggle_mute();
+        if (pressed & GP_Y)      audio_request_restart_song();
+        if (pressed & GP_L)      audio_volume_down();
+        if (pressed & GP_R)      audio_volume_up();
+        uint32_t adv = anim_clock_advance(&clk, paused ? 0 : dt);
+        anim = adv;
+        engine_update(fb, anim);
+#elif !defined(TEST_BARS)
         engine_update(fb, last);
 #endif
     }

@@ -1,0 +1,41 @@
+; Receiver for the Tiny Tapeout Gamepad Pmod (Pat Deegan / Psychogenic).
+; The Pmod sends reports of 12 (1 controller) or 24 (2 controllers) bits as a burst of
+; clock pulses (clock idles low, data valid on the RISING edge, a high bit = button pressed),
+; followed by a latch pulse. Only CLOCK and DATA are used here: the end of a report is found
+; from the gap after the last clock pulse (~25 us of silence; reports are >= 1.6 ms apart).
+;
+; Pins: IN base = DATA pin, the next GPIO = CLOCK (also the JMP pin).
+; Result in the RX FIFO, one 32-bit word per report:  (bits << 5) | (31 - number_of_bits)
+.program gamepad_rx
+.wrap_target
+    set y, 31                ; y counts the bits received (31 - n)
+    wait 1 pin 1             ; first rising clock edge of a report (waits as long as needed)
+got_edge:
+    in pins, 1               ; sample DATA on the rising edge
+    jmp y--, low             ; count the bit
+low:
+    wait 0 pin 1             ; clock goes low again
+    set x, 31                ; timeout: 32 loops of 2 instructions
+loop:
+    jmp pin, got_edge        ; clock is high again -> next bit
+    jmp x--, loop            ; keep waiting ...
+    in y, 5                  ; ... silence: report finished, append the bit counter
+    push noblock             ; and hand it to the CPU
+.wrap
+
+% c-sdk {
+static inline void gamepad_rx_program_init(PIO pio, uint sm, uint offset, uint data_pin, float clkdiv) {
+    pio_gpio_init(pio, data_pin);
+    pio_gpio_init(pio, data_pin + 1);
+    gpio_pull_down(data_pin + 1);                            // idle clock = low if nothing is connected
+    pio_sm_set_consecutive_pindirs(pio, sm, data_pin, 2, false);
+    pio_sm_config c = gamepad_rx_program_get_default_config(offset);
+    sm_config_set_in_pins(&c, data_pin);
+    sm_config_set_jmp_pin(&c, data_pin + 1);
+    sm_config_set_in_shift(&c, false, false, 32);            // shift left, no autopush
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_RX);
+    sm_config_set_clkdiv(&c, clkdiv);
+    pio_sm_init(pio, sm, offset, &c);
+    pio_sm_set_enabled(pio, sm, true);
+}
+%}
